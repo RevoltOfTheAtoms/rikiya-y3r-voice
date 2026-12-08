@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- README: where to get the finished mods, a terms table, and the training data in "How it works".
+- PIPELINE: training data and model section.
+- AGENTS.md, CLAUDE.md, CONTRIBUTING.md, issue and pull request templates, CODEOWNERS.
+
+### Fixed
+- `tools/train_rvc2.sh` defaulted to `dataset_v3`; the approved model was trained on `dataset_v2`.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added

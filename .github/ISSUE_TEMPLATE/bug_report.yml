@@ -1,0 +1,23 @@
+name: Bug report
+description: A command fails or gives wrong output
+labels: [bug]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, e.g. `python -m rikiya_voice onset SRC CONV OUT`
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The error or the wrong output. Paste the traceback if there is one. Do not attach game audio.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS and Python version
