@@ -1,0 +1,76 @@
+# Pipeline
+
+Commands run from the working folder as `python -m rikiya_voice <command>` (shown below as `rv <command>`).
+Applio steps run in Applio's own Python; packing needs `cricodecs` (the `pack` extra).
+
+## 1. Cutscene lines
+
+```bash
+rv subs j subs_j.tsv                                 # K3 subtitle tables: scene, start, end (frames), speaker, text
+rv segments subs_j.tsv k3_segments_v3.tsv dub/cut3   # align to the audio, Rikiya spans; writes dub/cut3/subs_aligned.tsv
+rv cut-export k3_segments_v3.tsv dub/cut3            # dub/cut3/seg/<scene>__NNN.wav (center channel)
+```
+
+Subtitle time and audio time can differ (r00_0601 is 167 s off; r11_0800 drifts 4-8 s). `segments` finds one offset
+per scene, then a per-line offset, and widens each span to the edges of its speech without entering another
+speaker's line.
+
+## 2. OG pitch for each cutscene line
+
+```bash
+rv centers y3_centers "<Y3_DIR>/data/auth/*/*.adx"   # Y3R center channels
+rv transcribe y3_centers_tx.tsv y3_centers/*.wav     # Japanese transcript with timestamps
+# separate the Y3R vocals into y3_iso/<scene>.wav (any vocal-separation model; audio-separator was used)
+rv match pairs.tsv others.tsv                        # K3 line -> same Y3R line, by text and scene order
+rv og-levels pairs.tsv others.tsv y3_iso og_levels.tsv
+rv og-guard og_levels.tsv <plus4_dir> dub/cut3/seg og_map.tsv pairs.tsv
+```
+
+`og-levels` keeps only 1.5 s slices that sound like Rikiya (speaker embedding closer to him than to any other
+speaker of the scene). `og-guard` drops a target when it is > 12 st from a plain +4 conversion, when the pair is out
+of scene order, or when the Y3R window is longer than 2 × the K3 line + 2 s. `<plus4_dir>` holds the lines converted
+at a plain +4 shift (`convert-groups` with a single `p4` folder).
+
+## 3. Conversion
+
+```bash
+rv convert-target og_map.tsv conv/cut_og             # matched lines: exact OG pitch (2 passes)
+rv talk-export k3_speech                             # talk lines from the game banks
+rv talk-groups k3_speech groups/talk                 # unmatched lines: talk rule -> p<shift> folders
+rv convert-groups groups/talk conv/talk
+```
+
+Approved settings (defaults): RVC2 model, index rate 0.4, protect 0.35, FCPE pitch extraction.
+The talk rule `OG = 0.79 × actor + 4.1 st` (semitones above 100 Hz, cap 300 Hz) was fitted on the 79 cutscene lines
+that have an OG target. Real Rikiya rises less than the K3 actor when he raises his voice.
+
+## 4. Fix chain
+
+Each step is gain-only, keeps length and sample rate, and uses the K3 actor's line as a guide (same timing).
+
+```bash
+rv dehiss  conv/x out/1                      # -15 dB above 4 kHz in quiet frames
+rv crisp   <src> out/1 out/2                 # pull filled consonant gaps down to the actor's level
+rv hfguide <src> out/2 out/3                 # highs at most 6 dB brighter than the actor
+rv onset   <src> out/3 out/4                 # word starts follow the actor's rise (+10 dB max, +3 on shouts)
+rv whisper <src> out/4 out/5                 # unvoiced frames no louder than the actor
+```
+
+`<src>` is `dub/cut3/seg` for cutscenes and `k3_speech` for talk lines.
+
+## 5. Pack and check
+
+```bash
+rv cut-pack k3_segments_v3.tsv dub/cut3 out/5 mod/stream
+rv talk-pack out/5_talk mod/stream
+rv cut-mix k3_segments_v3.tsv dub/cut3 out/5 r06_0600_enter_hotel hotel.wav   # listening copy
+rv hiss <src> v4=out/5 ; rv natural <src> v4=out/5 ; rv shout v4=out/5 ; rv vmatch v4=out/5
+```
+
+HCA streams are re-encoded as v2.0 at the original block size: a 1.5× bitrate stream froze a cutscene in game, and
+cricodecs 1.2.0's v3.0 encoder outputs broken audio. The encoder adds 128 samples of delay; the input is pre-shifted
+so the result is sample-exact.
+
+## Training
+
+`tools/train_rvc2.sh` trains the RVC2 model with Applio: 40 kHz, RMVPE, contentvec, 300 epochs, batch 8.

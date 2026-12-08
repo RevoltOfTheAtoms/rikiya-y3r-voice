@@ -1,0 +1,33 @@
+# Whitelist: this folder is also the local working folder (game audio, models, tools). Only the listed paths are
+# tracked, so game-derived data can't be committed by accident.
+/*
+!/.gitignore
+!/.gitattributes
+!/.github/
+!/rikiya_voice/
+!/tests/
+!/tools/
+!/docs/
+!/patches/
+!/pyproject.toml
+!/README.md
+!/LICENSE
+!/CHANGELOG.md
+!/SECURITY.md
+
+# never, even inside tracked folders
+*.wav
+*.awb
+*.acb
+*.hca
+*.adx
+*.par
+*.pth
+*.index
+*.pt
+*.onnx
+*.npy
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

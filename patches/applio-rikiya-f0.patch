@@ -1,0 +1,23 @@
+diff --git a/rvc/infer/pipeline.py b/rvc/infer/pipeline.py
+index 0be025f..b1c1a90 100644
+--- a/rvc/infer/pipeline.py
++++ b/rvc/infer/pipeline.py
+@@ -272,6 +272,18 @@ class Pipeline:
+                 filter_radius=0.5,
+             )
+ 
++        # local patch: RIKIYA_F0_SCALE<1 flattens pitch swing around the line's median (old Rikiya talks flatter)
++        _s = float(os.environ.get("RIKIYA_F0_SCALE", "1"))
++        if _s != 1 and (f0 > 0).sum() > 2:
++            _v = f0 > 0; _m = np.median(np.log2(f0[_v]))
++            _new = 2 ** (_m + (np.log2(f0[_v]) - _m) * _s)
++            # RIKIYA_F0_MAXDEV: cap how far flattening moves a note (semitones), so low growls aren't hauled up into a hum
++            _d = float(os.environ.get("RIKIYA_F0_MAXDEV", "99")) / 12
++            f0[_v] = 2 ** np.clip(np.log2(_new), np.log2(f0[_v]) - _d, np.log2(f0[_v]) + _d)
++        # RIKIYA_F0_TARGET (Hz): move the whole line so its median pitch lands exactly there (contour kept); use with --pitch 0
++        _t = float(os.environ.get("RIKIYA_F0_TARGET", "0"))
++        if _t > 0 and (f0 > 0).sum() > 2:
++            f0[f0 > 0] *= _t / np.median(f0[f0 > 0])
+         # f0 adjustments
+         if f0_autotune is True:
+             f0 = self.autotune.autotune_f0(f0, f0_autotune_strength)

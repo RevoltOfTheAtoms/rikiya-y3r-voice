@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rikiya-y3r-voice"
+version = "1.0.0"
+description = "Voice-conversion pipeline that re-voices Rikiya in Yakuza Kiwami 3 with his Yakuza 3 Remastered voice"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10", "librosa>=0.10", "soundfile>=0.12"]
+
+[project.optional-dependencies]
+pack = ["cricodecs==1.2.0"]          # HCA/AWB encode; 1.2.0's v3.0 encoder is broken, the code pins v2.0 streams
+voice = ["resemblyzer>=0.1.4"]       # speaker embeddings (og-levels, vmatch)
+plot = ["matplotlib>=3.7"]           # spec
+asr = ["torch", "transformers"]      # transcribe
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+rikiya-y3r-voice = "rikiya_voice.__main__:main"
+
+[tool.setuptools]
+packages = ["rikiya_voice"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["applio", "scripts_archive", "sep_env", "devtools", "python", "uvtool", "uvcache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "C4"]
+ignore = [
+    "N803", "N806",  # S, P, Sy, M: signal-processing names
+    "RUF001", "RUF003",  # full-width Japanese punctuation is intended
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["rikiya_voice"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]
