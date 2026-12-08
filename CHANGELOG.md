@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- README: where to get the finished mods, a terms table, and the training data in "How it works".
+- README: links to the two Nexus mods, a terms table, and the training data in "How it works".
 - PIPELINE: training data and model section.
 - AGENTS.md, CLAUDE.md, CONTRIBUTING.md, issue and pull request templates, CODEOWNERS.
 

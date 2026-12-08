@@ -8,10 +8,10 @@ The output is a set of drop-in `.awb` files for an SRMM mod.
 
 ## Just want the mod?
 
-The finished mods are on Nexus Mods, not here:
+The finished mods are on Nexus Mods:
 
-- **Rikiya Y3R Cutscene Voice**: this pipeline's output, his cutscene and talk lines.
-- **Rikiya Y3R Battle Voice**: his real Y3R battle grunts and reactions. Separate and optional.
+- **[Rikiya Y3R Cutscene Voice](https://www.nexusmods.com/yakuzakiwami3/mods/410)**: this pipeline's output, his cutscene and talk lines.
+- **[Rikiya Y3R Battle Voice](https://www.nexusmods.com/yakuzakiwami3/mods/411)**: his real Y3R battle grunts and reactions. Separate and optional.
 
 Install either with [SRMM](https://github.com/SRMM-Studio/ShinRyuModManager). This repository is for building the
 cutscene mod yourself. It holds code only: no game audio, no trained model and no dataset. You need your own copies
