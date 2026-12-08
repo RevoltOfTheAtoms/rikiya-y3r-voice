@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Train the RVC2 Rikiya model with Applio (40 kHz, RMVPE features, 300 epochs). Run from the working folder.
-#   DATASET  folder of clean Y3R Rikiya lines (default: dataset_v3)
+#   DATASET  folder of Y3R Rikiya clips (default: dataset_v2, the set the approved model was trained on)
 #   MODEL    model name under applio/logs (default: rikiya_y3v2)
 set -euo pipefail
-DATASET="$(cd "${DATASET:-dataset_v3}" && pwd)"
+DATASET="$(cd "${DATASET:-dataset_v2}" && pwd)"
 MODEL="${MODEL:-rikiya_y3v2}"
 cd "${APPLIO_DIR:-applio}"
 if [ -x env/Scripts/python.exe ]; then PY=env/Scripts/python.exe; else PY=env/bin/python; fi

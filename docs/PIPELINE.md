@@ -3,6 +3,30 @@
 Commands run from the working folder as `python -m rikiya_voice <command>` (shown below as `rv <command>`).
 Applio steps run in Applio's own Python; packing needs `cricodecs` (the `pack` extra).
 
+## 0. Training data and model
+
+The voice model learns from Yakuza 3 Remastered only. The approved model (`rikiya_y3v2`) was trained on
+`dataset_v2`: 164 mono clips, 5 min 36 s, kept at their source rate (44.1 or 48 kHz).
+
+| Clips | Source | How they were picked |
+|---|---|---|
+| 122 | cutscene center channels | cut into speech chunks, vocal-separated, scored against verified Rikiya lines with a speaker-embedding model (Resemblyzer), then kept or rejected by ear |
+| 7 | cutscene center channels | cut by hand from the first chapters (C01-C03); the first verified set |
+| 35 | sound banks | battle, reaction, minigame and one-shot clips |
+
+```bash
+rv centers y3_centers "<Y3_DIR>/data/auth/*/*.adx"   # the same center channels step 2 uses
+DATASET=dataset_v2 MODEL=rikiya_y3v2 tools/train_rvc2.sh
+```
+
+`tools/train_rvc2.sh` runs Applio's preprocess, feature extraction and training: 40 kHz, RMVPE pitch, contentvec
+features, 300 epochs, batch 8, pretrained base. Picking the clips is partly manual (listening review), so it is not
+a package command.
+
+`dataset_v3` is a second set (137 clips, 4 min 51 s, most short game-bank clips removed). It is not used for
+training: it is the reference for what Rikiya sounds like in `og-levels` and the voice-match check
+(`RIKIYA_REF_DIR`).
+
 ## 1. Cutscene lines
 
 ```bash
@@ -70,7 +94,3 @@ rv hiss <src> v4=out/5 ; rv natural <src> v4=out/5 ; rv shout v4=out/5 ; rv vmat
 HCA streams are re-encoded as v2.0 at the original block size: a 1.5× bitrate stream froze a cutscene in game, and
 cricodecs 1.2.0's v3.0 encoder outputs broken audio. The encoder adds 128 samples of delay; the input is pre-shifted
 so the result is sample-exact.
-
-## Training
-
-`tools/train_rvc2.sh` trains the RVC2 model with Applio: 40 kHz, RMVPE, contentvec, 300 epochs, batch 8.
