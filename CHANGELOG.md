@@ -2,21 +2,32 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+### Fixed
+- **The original K3 voice played at the start of every talk-scene line.** The game plays the first ~1.4 s of each
+  streamed talk line from the bank's cue file (`speech_*_rikiya.acb`) while the stream loads, then switches to the
+  stream. 1.0.0 rebuilt only the streams, so each line began in the K3 actor's voice and jumped to the converted one,
+  which sounded like two voices on top of each other. `talk-pack` now also writes the cue files (to `sound/`): the
+  line starts come from the new streams, the stream hash matches the new file, and the 56 short lines that exist only
+  in cue files are converted too. `talk-export` writes those lines as `<bank>_m<id>.wav`.
+- Two cutscene lines (`r02_0500_doubtful_truck`, `r11_0500_mikio_is_dead`) stayed in the original voice: Rikiya is
+  on the front L/R there, not the center channel. `cut-pack` now replaces his voice on L/R when separated stems exist
+  in `WORK/lr/<scene>__<n>_{vocals,inst}.wav`; the rest of the mix stays the original.
+- `convert-groups` called Applio's `batch_infer`; current Applio names it `batch-infer`.
+- SLLZ v2: chunks stored uncompressed (size top bit set) failed to decode.
+- `tools/train_rvc2.sh` defaulted to `dataset_v3`; the approved model was trained on `dataset_v2`.
+
 ### Added
+- `coverage`: decodes every Rikiya line the game can load (cutscene segments, stream files, `gv_files.cpk`, audio
+  in cue files) with the installed mods applied, and lists the ones that still play the original voice. Exit
+  status 1 if any do. It finds none in the 1.1.0 build.
+- `talk-export` / `talk-pack` cover the minigame banks (`minig_*_rikiya`, 78 lines) and the gv voice sets
+  (`gv_*_rikiya`, 88 lines; the battle-voice mod's `gv_fighter` and `gv_enemy` are left out). gv stream files come
+  from `gv_files.cpk` and are written to `gv_files/`, which Shin Ryu Mod Manager binds over the archive.
 - README: links to the two Nexus mods, a terms table, and the training data in "How it works".
 - PIPELINE: training data and model section.
 - AGENTS.md, CLAUDE.md, CONTRIBUTING.md, issue and pull request templates, CODEOWNERS.
-- `coverage`: lists every Rikiya line the game can load (cutscene segments, stream files, gv_files.cpk, audio in cue
-  files) that still plays the original voice, with the installed mods applied.
-
-### Fixed
-- `tools/train_rvc2.sh` defaulted to `dataset_v3`; the approved model was trained on `dataset_v2`.
-- Talk lines started in the original actor's voice: the first ~1.4 s of each line plays from the bank's cue file
-  (`speech_*_rikiya.acb`), which was not rebuilt. `talk-pack` now also writes the cue files (to `sound/`): line starts
-  taken from the new stream, the 56 lines held only in cue files converted, the stream hash updated. `talk-export`
-  exports those lines as `<bank>_m<id>.wav`.
-- `convert-groups` called Applio's `batch_infer`; current Applio names it `batch-infer`.
-- SLLZ v2: chunks stored uncompressed (size top bit set) failed to decode.
 
 ## [1.0.0] - 2026-12-08
 

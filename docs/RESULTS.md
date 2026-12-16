@@ -21,4 +21,4 @@ Listening decisions came first; the numbers were used to confirm what was heard 
   Turning the whole line down instead brought it to 21.
 
 The refactor into this package reproduces the v4 build bit-for-bit. Every fix step matches on all 466 lines
-(`tests/test_regression_local.py`). `cut-pack` and `talk-pack` reproduce the installed AWB files byte for byte.
+(`tests/test_regression_local.py`). `cut-pack` and `talk-pack` reproduce the installed stream and cue files byte for byte.

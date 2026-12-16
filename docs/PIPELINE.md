@@ -82,11 +82,16 @@ rv whisper <src> out/4 out/5                 # unvoiced frames no louder than th
 
 `<src>` is `dub/cut3/seg` for cutscenes and `k3_speech` for talk lines.
 
+A few cutscene lines are on the front L/R, not the center channel (`coverage` lists them as original). Separate the
+segment window's L/R with audio-separator at the scene's rate (`--sample_rate 48000`) into
+`dub/cut3/lr/<scene>__<n>_vocals.wav` and `_inst.wav`, convert the vocals' mid as a talk line, and `cut-pack` puts
+it back on L/R.
+
 ## 5. Pack and check
 
 ```bash
 rv cut-pack k3_segments_v3.tsv dub/cut3 out/5 mod/stream
-rv talk-pack out/5_talk mod/stream                  # stream files, and cue files to mod/sound
+rv talk-pack out/5_talk mod/stream                  # stream files; cue files to mod/sound, gv files to mod/gv_files
 rv cut-mix k3_segments_v3.tsv dub/cut3 out/5 r06_0600_enter_hotel hotel.wav   # listening copy
 rv hiss <src> v4=out/5 ; rv natural <src> v4=out/5 ; rv shout v4=out/5 ; rv vmatch v4=out/5
 rv coverage                                          # Rikiya lines the installed mods leave in the original voice

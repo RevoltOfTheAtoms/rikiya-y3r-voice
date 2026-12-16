@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rikiya-y3r-voice"
-version = "1.0.0"
+version = "1.1.0"
 description = "Voice-conversion pipeline that re-voices Rikiya in Yakuza Kiwami 3 with his Yakuza 3 Remastered voice"
 readme = "README.md"
 license = "MIT"
