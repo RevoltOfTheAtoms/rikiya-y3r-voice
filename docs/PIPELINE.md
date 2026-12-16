@@ -87,10 +87,15 @@ segment window's L/R with audio-separator at the scene's rate (`--sample_rate 48
 `dub/cut3/lr/<scene>__<n>_vocals.wav` and `_inst.wav`, convert the vocals' mid as a talk line, and `cut-pack` puts
 it back on L/R.
 
+A segment window is a subtitle span, so it can hold another character's voice: a short reply with no subtitle
+(Mikio's 「うっす」 and 「はい」 in the first fight) or the start or end of the next speaker's line. `k3_keep.tsv` lists
+those ranges (scene, start, end) and `cut-pack --keep` puts the original audio back there. Only ranges with a quiet
+gap between the two voices can be kept; where they talk over each other, the window stays converted.
+
 ## 5. Pack and check
 
 ```bash
-rv cut-pack k3_segments_v3.tsv dub/cut3 out/5 mod/stream
+rv cut-pack k3_segments_v3.tsv dub/cut3 out/5 mod/stream --keep k3_keep.tsv
 rv talk-pack out/5_talk mod/stream                  # stream files; cue files to mod/sound, gv files to mod/gv_files
 rv cut-mix k3_segments_v3.tsv dub/cut3 out/5 r06_0600_enter_hotel hotel.wav   # listening copy
 rv hiss <src> v4=out/5 ; rv natural <src> v4=out/5 ; rv shout v4=out/5 ; rv vmatch v4=out/5

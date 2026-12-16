@@ -14,6 +14,9 @@
 - Two cutscene lines (`r02_0500_doubtful_truck`, `r11_0500_mikio_is_dead`) stayed in the original voice: Rikiya is
   on the front L/R there, not the center channel. `cut-pack` now replaces his voice on L/R when separated stems exist
   in `WORK/lr/<scene>__<n>_{vocals,inst}.wav`; the rest of the mix stays the original.
+- Other characters' voices inside Rikiya's cutscene windows were converted into his voice: Mikio's unsubtitled
+  「うっす」 and 「はい」 in the first fight, and the edge of Kiryu's and others' lines next to his (19 ranges in 11
+  scenes). `cut-pack --keep TSV` puts the original audio back in the listed ranges.
 - `convert-groups` called Applio's `batch_infer`; current Applio names it `batch-infer`.
 - SLLZ v2: chunks stored uncompressed (size top bit set) failed to decode.
 - `tools/train_rvc2.sh` defaulted to `dataset_v3`; the approved model was trained on `dataset_v2`.

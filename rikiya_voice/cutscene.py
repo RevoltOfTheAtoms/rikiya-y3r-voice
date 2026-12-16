@@ -113,6 +113,16 @@ def splice_lr(x: np.ndarray, sr: int, spans, work: Path, conv_dir: Path, scene: 
     return done
 
 
+def keep_original(new: np.ndarray, orig: np.ndarray, sr: int, keeps) -> np.ndarray:
+    """new with the original audio back in each (a, b) range: another voice inside one of Rikiya's segments, such as
+    an unsubtitled reply. Crossfaded like a segment."""
+    c = new.copy()
+    for a, b in keeps:
+        s = span(a, b, sr)
+        c[s] = crossfade(c[s], orig[s], sr)
+    return c
+
+
 def export_main(argv=None):
     p = argparse.ArgumentParser(description="Cut Rikiya's center-channel segments to WORK/seg.")
     p.add_argument("segments")
@@ -134,15 +144,19 @@ def pack_main(argv=None):
     p.add_argument("conv_dir", type=Path)
     p.add_argument("out_dir", type=Path)
     p.add_argument("--allow-missing", action="store_true")
+    p.add_argument("--keep", help="TSV of scene, start, end: ranges inside segments that keep the original audio")
     a = p.parse_args(argv)
     import cricodecs as cc
 
+    keeps = read_segments(a.keep) if a.keep else {}
     a.out_dir.mkdir(parents=True, exist_ok=True)
     for sc, spans in read_segments(a.segments).items():
-        x, sr = load_scene(a.work, sc)
-        x = x.copy()
+        x0, sr = load_scene(a.work, sc)
+        x = x0.copy()
         lr = splice_lr(x, sr, spans, a.work, a.conv_dir, sc)
         x[:, CENTER] = splice(x[:, CENTER], sr, spans, a.conv_dir, sc, a.allow_missing, skip=lr)
+        for ch in (0, 1, CENTER):
+            x[:, ch] = keep_original(x[:, ch], x0[:, ch], sr, keeps.get(sc, []))
         x = np.r_[x[HCA_DELAY:], np.zeros((HCA_DELAY, x.shape[1]))]
         b = io.BytesIO()
         sf.write(b, x, sr, format="WAV", subtype="PCM_16")

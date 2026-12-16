@@ -127,3 +127,11 @@ def test_fit_line_matches_length_level_and_encoder_delay():
     assert np.all(out[-HCA_DELAY:] == 0)
     np.testing.assert_allclose(np.sqrt(np.mean(out[:-HCA_DELAY] ** 2)), np.sqrt(np.mean(orig**2)), rtol=0.02)
     assert np.abs(out).max() <= 0.98
+
+
+def test_keep_original_restores_only_the_range():
+    orig, new = np.full(SR, 0.1), np.full(SR, 0.5)
+    out = cutscene.keep_original(new, orig, SR, [(0.4, 0.6)])
+    pad = int(cutscene.PAD * SR)
+    assert np.allclose(out[int(0.4 * SR) : int(0.6 * SR)], 0.1)  # inside: original
+    assert np.allclose(out[: int(0.4 * SR) - pad], 0.5) and np.allclose(out[int(0.6 * SR) + pad :], 0.5)
