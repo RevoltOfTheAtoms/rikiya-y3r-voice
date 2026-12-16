@@ -88,6 +88,30 @@ def test_splice_changes_only_the_segment_and_keeps_headroom(tmp_path):
     assert not np.allclose(out[s], center[s])
 
 
+def test_splice_lr_swaps_the_voice_and_keeps_the_rest(tmp_path):
+    spans = [(0.5, 1.0)]
+    s = cutscene.span(*spans[0], SR)
+    n = s.stop - s.start
+    rest, voice = (
+        np.c_[tone(100, n / SR, 0.1), tone(150, n / SR, 0.1)],
+        np.c_[tone(300, n / SR, 0.2), tone(300, n / SR, 0.1)],
+    )
+    x = np.zeros((2 * SR, 6))
+    x[s, :2] = rest + voice
+    (tmp_path / "lr").mkdir()
+    sf.write(tmp_path / "lr" / "sc__000_vocals.wav", voice, SR, subtype="FLOAT")
+    sf.write(tmp_path / "lr" / "sc__000_inst.wav", rest, SR, subtype="FLOAT")
+    sf.write(tmp_path / "sc__000_output.wav", tone(400, n / SR, 0.5), SR, subtype="FLOAT")
+    orig = x.copy()
+    assert cutscene.splice_lr(x, SR, spans, tmp_path, tmp_path, "sc") == [0]
+    np.testing.assert_array_equal(x[: s.start], orig[: s.start])
+    np.testing.assert_array_equal(x[:, 2:], orig[:, 2:])
+    f = int(cutscene.PAD * SR)
+    mid = slice(s.start + f, s.stop - f)
+    line = x[mid, :2] - orig[mid, :2] + voice[f : n - f]  # what replaced the original voice
+    np.testing.assert_allclose(np.sqrt(np.mean(line**2, 0)), np.sqrt(np.mean(voice**2, 0)), rtol=0.05)
+
+
 def test_splice_missing_file_is_an_error(tmp_path):
     with pytest.raises(SystemExit):
         cutscene.splice(np.zeros(SR), SR, [(0.1, 0.2)], tmp_path, "sc", allow_missing=False)

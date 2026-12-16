@@ -229,20 +229,16 @@ def coverage_main(argv=None):
     counts as original when it decodes to the game's own samples up to re-encoding noise (difference < -20 dB).
     Exit status 1 if any is.
     """
-    import io
-
     import cricodecs as cc
-    import soundfile as sf
 
     from .cutscene import read_segments
     from .formats import parc_read_all
+    from .talk import BATTLE, SOUND_PAR, decode_hca, gv_archive
 
     p = argparse.ArgumentParser(description=coverage_main.__doc__.splitlines()[0])
     p.add_argument("--segments", type=Path, default=config.WORK / "k3_segments_v3.tsv", help="Rikiya cutscene lines")
     p.add_argument("--mods", type=Path, default=config.K3_DIR / "runtime/media/mods")
-    p.add_argument(
-        "--skip", nargs="*", default=["gv_fighter_rikiya", "gv_enemy_rikiya"], help="banks left to other mods"
-    )
+    p.add_argument("--skip", nargs="*", default=list(BATTLE), help="banks left to other mods")
     a = p.parse_args(argv)
     mod_files = {}
     for f in sorted(a.mods.glob("*/**/*")):
@@ -253,8 +249,7 @@ def coverage_main(argv=None):
         return mod_files[name].read_bytes() if name in mod_files else None
 
     def pcm(hca: bytes) -> tuple[np.ndarray, int]:
-        y, sr = sf.read(io.BytesIO(cc.hca.decode(hca)))
-        return (y if y.ndim == 1 else y.mean(1)), sr
+        return decode_hca(cc, hca)
 
     def close(u: np.ndarray, v: np.ndarray) -> bool:
         """Unchanged up to re-encoding: the difference is more than 20 dB below the original."""
@@ -286,11 +281,11 @@ def coverage_main(argv=None):
     for f in sorted(config.K3_STREAM.glob("*rikiya*.awb")):
         if f.stem not in a.skip and not f.name.startswith("auth_"):
             awb_row(f.name, "stream", f.read_bytes())
-    gv = cc.cpk.load(str(config.K3_DATA / "gv_files.cpk"))
+    gv = gv_archive(cc)
     for i, e in enumerate(gv.files):
         if "rikiya" in e.filename and e.filename[:-4] not in a.skip:
             awb_row(e.filename, "gv stream", gv.file_bytes(i))
-    cues = parc_read_all(config.K3_DATA / "sound.par", lambda n: "rikiya" in n and n.endswith(".acb"))
+    cues = parc_read_all(SOUND_PAR, lambda n: "rikiya" in n and n.endswith(".acb"))
     for name, acb in sorted(cues.items()):
         t = cc.utf.Utf.load_bytes(acb)
         if name[:-4] in a.skip or t.find_column("AwbFile") is None or not t.data(0, "AwbFile"):
