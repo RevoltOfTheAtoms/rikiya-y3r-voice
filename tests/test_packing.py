@@ -38,6 +38,15 @@ def test_sllz_v2_roundtrip():
     assert sllz(sllz_v2(data)) == data
 
 
+def test_sllz_v2_raw_chunk():
+    data = b"\xe4\x72 incompressible"
+    chunk = ((len(data) + 5) | 0x800000).to_bytes(3, "big") + (len(data) - 1).to_bytes(2, "big") + data
+    blob = (
+        b"SLLZ" + bytes([0, 2]) + bytes(2) + struct.pack("<I", len(data)) + struct.pack("<I", 16 + len(chunk)) + chunk
+    )
+    assert sllz(blob) == data
+
+
 def test_sllz_v1_literals_and_copy():
     # flags 0b0001_0000: three literals 'abc', then a copy of distance 3, length 3 -> 'abcabc'
     copy = ((3 - 1) << 4) | (3 - 3)

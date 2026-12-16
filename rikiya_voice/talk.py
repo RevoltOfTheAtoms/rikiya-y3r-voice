@@ -1,11 +1,19 @@
-"""K3's Rikiya talk lines (speech_*_rikiya.awb banks). Needs cricodecs.
+"""K3's Rikiya talk lines. Needs cricodecs.
 
-talk-export OUT_DIR       decode every line to <bank>_<n>.wav (n counts from 1)
-talk-pack CONV_DIR OUT    rebuild the banks with the converted lines (<bank>_<n>_output.wav). Each line keeps the
-                          original's sample count, sample rate and loudness, so timing and lip sync stay the same.
+A talk bank is a cue file speech_*_rikiya.acb (in data/sound.par) and, for most banks, a stream file
+speech_*_rikiya.awb (in data/stream). The cue file holds audio too: the first ~1.4 s of every streamed line (a
+prefetch the game plays while the stream loads) and whole short lines. All of it has to be replaced, or the game
+plays the original voice at the start of every line.
+
+talk-export OUT_DIR       decode every line: streamed lines to <bank>_<n>.wav (n counts from 1), lines held only in
+                          the cue file to <bank>_m<id>.wav
+talk-pack CONV_DIR OUT    rebuild the banks with the converted lines (<line>_output.wav): stream files to OUT, cue
+                          files to --sound-dir. Each line keeps the original's sample count, sample rate and loudness,
+                          so timing and lip sync stay the same.
 """
 
 import argparse
+import hashlib
 import io
 import sys
 from pathlib import Path
@@ -15,7 +23,10 @@ import soundfile as sf
 
 from . import config
 from .audio import fit_length, load_mono, resample, rms
-from .formats import HCA_DELAY, decode, hca_config_like
+from .formats import HCA_DELAY, decode, hca_config_like, hca_header_size, parc_read_all
+
+SOUND_PAR = config.K3_DATA / "sound.par"
+MEMORY, PREFETCH = 0, 2  # WaveformTable "Streaming": 0 = only in the cue file, 1 = stream, 2 = stream + prefetch
 
 
 def fit_line(y: np.ndarray, ysr: int, orig: np.ndarray, osr: int) -> np.ndarray:
@@ -26,64 +37,128 @@ def fit_line(y: np.ndarray, ysr: int, orig: np.ndarray, osr: int) -> np.ndarray:
     return np.r_[y[HCA_DELAY:], np.zeros(HCA_DELAY)]
 
 
-def banks() -> list[Path]:
-    found = sorted(config.K3_STREAM.glob("speech_*rikiya.awb"))
+def cue_sheets() -> dict[str, bytes]:
+    """Every Rikiya talk cue file, decompressed, by bank name (speech_..._rikiya)."""
+    found = parc_read_all(SOUND_PAR, lambda n: n.startswith("speech_") and n.endswith("rikiya.acb"))
     if not found:
-        sys.exit(f"no speech_*rikiya.awb in {config.K3_STREAM}")
-    return found
+        sys.exit(f"no speech_*rikiya.acb in {SOUND_PAR}")
+    return {n[:-4]: b for n, b in sorted(found.items())}
 
 
-def decode_line(cc, awb, i: int) -> tuple[np.ndarray, int]:
-    y, sr = sf.read(io.BytesIO(cc.hca.decode(awb.file_bytes(i))))
+def waveforms(cc, acb: bytes) -> list[dict]:
+    t = cc.utf.Utf.load_bytes(acb)
+    w = cc.utf.Utf.load_bytes(t.data(0, "WaveformTable"))
+    return [w.row(i) for i in range(w.row_count)]
+
+
+def memory_bank(cc, acb: bytes):
+    return cc.awb.Awb.load_bytes(cc.utf.Utf.load_bytes(acb).data(0, "AwbFile"))
+
+
+def decode_hca(cc, hca: bytes) -> tuple[np.ndarray, int]:
+    y, sr = sf.read(io.BytesIO(cc.hca.decode(hca)))
     return (y.mean(1) if y.ndim > 1 else y), sr
 
 
+def encode_line(cc, orig_hca: bytes, conv: Path) -> bytes:
+    """The converted line as HCA with the original's sample count, rate, loudness and block size."""
+    orig, osr = decode_hca(cc, orig_hca)
+    y, ysr = load_mono(conv)
+    b = io.BytesIO()
+    sf.write(b, fit_line(y, ysr, orig, osr), osr, format="WAV", subtype="PCM_16")
+    return cc.hca.encode(b.getvalue(), hca_config_like(orig_hca, osr, 1))
+
+
+def patch_cue_sheet(cc, acb: bytes, bank: str, awb, awb_bytes: bytes | None, conv_dir: Path, missing: list) -> bytes:
+    """Cue file whose own audio matches the new stream file: prefetches are the new streams' first bytes, lines held
+    only in the cue file are the converted lines, and the stream hash is the new file's MD5."""
+    t = cc.utf.Utf.load_bytes(acb)
+    mem = cc.awb.Awb.load_bytes(t.data(0, "AwbFile"))
+    for w in waveforms(cc, acb):
+        i = mem.find_index_by_wave_id(w["MemoryAwbId"])
+        if i is None:
+            continue
+        old = mem.file_bytes(i)
+        if w["Streaming"] == PREFETCH:
+            new = awb.file_bytes(awb.find_index_by_wave_id(w["StreamAwbId"]))[: len(old)]
+            if hca_header_size(new) != hca_header_size(old):
+                raise ValueError(f"{bank}: new HCA header size differs; the prefetch would not line up with the stream")
+        elif w["Streaming"] == MEMORY:
+            f = conv_dir / f"{bank}_m{w['MemoryAwbId']}_output.wav"
+            if not f.exists():
+                missing.append(f.name)
+                continue
+            new = encode_line(cc, old, f)
+        else:
+            continue
+        mem.replace_bytes(i, new)
+    t.set(0, "AwbFile", mem.save_bytes())
+    if awb_bytes is not None and t.data(0, "StreamAwbHash")[:4] == b"@UTF":  # banks of whole lines have no table
+        h = cc.utf.Utf.load_bytes(t.data(0, "StreamAwbHash"))
+        h.set(0, "Hash", hashlib.md5(awb_bytes).digest())
+        t.set(0, "StreamAwbHash", h.build())
+    return t.build()
+
+
 def export_main(argv=None):
-    p = argparse.ArgumentParser(description="Decode every Rikiya talk line to OUT_DIR/<bank>_<n>.wav.")
+    p = argparse.ArgumentParser(description="Decode every Rikiya talk line to OUT_DIR.")
     p.add_argument("out_dir", type=Path)
     a = p.parse_args(argv)
     import cricodecs as cc
 
     a.out_dir.mkdir(parents=True, exist_ok=True)
     n = 0
-    for src in banks():
-        for i in range(cc.awb.load(str(src)).file_count):
-            decode(src, a.out_dir / f"{src.stem}_{i + 1}.wav", subsong=i + 1)  # vgmstream: the decoder the sets used
-            n += 1
+    for bank, acb in cue_sheets().items():
+        src = config.K3_STREAM / f"{bank}.awb"
+        if src.exists():
+            for i in range(cc.awb.load(str(src)).file_count):
+                decode(src, a.out_dir / f"{bank}_{i + 1}.wav", subsong=i + 1)  # vgmstream: the decoder the sets used
+                n += 1
+        mem = memory_bank(cc, acb)
+        for w in waveforms(cc, acb):
+            if w["Streaming"] == MEMORY:
+                y, sr = decode_hca(cc, mem.file_bytes(mem.find_index_by_wave_id(w["MemoryAwbId"])))
+                sf.write(a.out_dir / f"{bank}_m{w['MemoryAwbId']}.wav", y, sr, subtype="PCM_16")
+                n += 1
     print("lines", n)
 
 
 def pack_main(argv=None):
-    p = argparse.ArgumentParser(description="Rebuild the talk banks with the converted lines.")
+    p = argparse.ArgumentParser(description="Rebuild the talk banks (stream and cue files) with the converted lines.")
     p.add_argument("conv_dir", type=Path)
-    p.add_argument("out_dir", type=Path)
+    p.add_argument("out_dir", type=Path, help="stream files (the mod's stream folder)")
+    p.add_argument("--sound-dir", type=Path, help="cue files (the mod's sound folder; default: OUT_DIR/../sound)")
     p.add_argument(
         "--allow-missing", action="store_true", help="keep the original audio for lines with no converted file"
     )
     a = p.parse_args(argv)
     import cricodecs as cc
 
+    sound_dir = a.sound_dir or a.out_dir.parent / "sound"
     a.out_dir.mkdir(parents=True, exist_ok=True)
-    srcs = banks()
-    n_lines, missing = 0, []
-    for src in srcs:
-        awb = cc.awb.load(str(src))
-        for i in range(awb.file_count):
-            f = a.conv_dir / f"{src.stem}_{i + 1}_output.wav"
-            if not f.exists():
-                missing.append(f.name)
-                continue
-            orig, osr = decode_line(cc, awb, i)
-            y, ysr = load_mono(f)
-            b = io.BytesIO()
-            sf.write(b, fit_line(y, ysr, orig, osr), osr, format="WAV", subtype="PCM_16")
-            awb.replace_bytes(i, cc.hca.encode(b.getvalue(), hca_config_like(awb.file_bytes(i), osr, 1)))
-            n_lines += 1
+    sound_dir.mkdir(parents=True, exist_ok=True)
+    n_banks, n_lines, missing = 0, 0, []
+    for bank, acb in cue_sheets().items():
+        src = config.K3_STREAM / f"{bank}.awb"
+        awb, awb_bytes = (cc.awb.load(str(src)), None) if src.exists() else (None, None)
+        if awb is not None:
+            for i in range(awb.file_count):
+                f = a.conv_dir / f"{bank}_{i + 1}_output.wav"
+                if not f.exists():
+                    missing.append(f.name)
+                    continue
+                awb.replace_bytes(i, encode_line(cc, awb.file_bytes(i), f))
+                n_lines += 1
+            awb_bytes = awb.save_bytes()
+            (a.out_dir / src.name).write_bytes(awb_bytes)
+        before = len(missing)
+        (sound_dir / f"{bank}.acb").write_bytes(patch_cue_sheet(cc, acb, bank, awb, awb_bytes, a.conv_dir, missing))
+        n_lines += sum(w["Streaming"] == MEMORY for w in waveforms(cc, acb)) - (len(missing) - before)
+        n_banks += 1
         if missing and not a.allow_missing:
             sys.exit(
                 f"{len(missing)} talk lines have no converted file: {', '.join(missing[:5])} (use --allow-missing)"
             )
-        awb.save(str(a.out_dir / src.name))
     if missing:
         print(f"warning: {len(missing)} lines kept the original audio: {', '.join(missing[:5])}", file=sys.stderr)
-    print("banks", len(srcs), "lines", n_lines)
+    print("banks", n_banks, "lines", n_lines, "cue files in", sound_dir)

@@ -6,7 +6,7 @@ convert-target: each cutscene line lands at OG Rikiya's pitch for the SAME line 
 talk-groups: lines with no Y3R match get the talk rule, fitted on the 79 matched cutscene lines:
   OG = 0.79 x actor + 4.1 st (both in semitones above 100 Hz), capped at 300 Hz. Real Rikiya rises less than the K3
   actor when he raises his voice, so loud lines get a smaller shift. Lines are copied into p<shift> folders.
-convert-groups: converts every p<shift> folder with Applio's batch_infer at that shift.
+convert-groups: converts every p<shift> folder with Applio's batch-infer at that shift.
 """
 
 import argparse
@@ -150,7 +150,7 @@ def convert_groups_main(argv=None):
         shift = g.name[1:]
         _applio(
             [
-                "batch_infer",
+                "batch-infer",
                 "--input-folder",
                 str(g.resolve()),
                 "--output-folder",

@@ -220,6 +220,95 @@ def shout_main(argv=None):
 # --- voice match ---------------------------------------------------------------------------------------------------
 
 
+def coverage_main(argv=None):
+    """Every Rikiya line the game can load, as the installed mods leave it: which still play the original voice.
+
+    Checks Rikiya's segments in the cutscene mixes (data/stream/auth_<scene>.awb, scenes from the segment list), the
+    stream files (data/stream and gv_files.cpk, *rikiya*.awb) and the audio held in cue files (data/sound.par,
+    *rikiya*.acb: prefetches and whole lines). A file of the same name in a mod folder replaces the game's. A line
+    counts as original when it decodes to the game's own samples up to re-encoding noise (difference < -20 dB).
+    Exit status 1 if any is.
+    """
+    import io
+
+    import cricodecs as cc
+    import soundfile as sf
+
+    from .cutscene import read_segments
+    from .formats import parc_read_all
+
+    p = argparse.ArgumentParser(description=coverage_main.__doc__.splitlines()[0])
+    p.add_argument("--segments", type=Path, default=config.WORK / "k3_segments_v3.tsv", help="Rikiya cutscene lines")
+    p.add_argument("--mods", type=Path, default=config.K3_DIR / "runtime/media/mods")
+    p.add_argument(
+        "--skip", nargs="*", default=["gv_fighter_rikiya", "gv_enemy_rikiya"], help="banks left to other mods"
+    )
+    a = p.parse_args(argv)
+    mod_files = {}
+    for f in sorted(a.mods.glob("*/**/*")):
+        if f.is_file() and not f.parent.name.endswith(("_en", "_zh")):  # Japanese voice only
+            mod_files.setdefault(f.name, f)
+
+    def override(name: str) -> bytes | None:
+        return mod_files[name].read_bytes() if name in mod_files else None
+
+    def pcm(hca: bytes) -> tuple[np.ndarray, int]:
+        y, sr = sf.read(io.BytesIO(cc.hca.decode(hca)))
+        return (y if y.ndim == 1 else y.mean(1)), sr
+
+    def close(u: np.ndarray, v: np.ndarray) -> bool:
+        """Unchanged up to re-encoding: the difference is more than 20 dB below the original."""
+        n = min(len(u), len(v))
+        d, o = np.sqrt(np.mean((u[:n] - v[:n]) ** 2)), np.sqrt(np.mean(u[:n] ** 2))
+        return n > 0 and d < 0.1 * o
+
+    def originals(orig: list[bytes], new: list[bytes]) -> int:
+        return sum(o == m or close(pcm(o)[0], pcm(m)[0]) for o, m in zip(orig, new, strict=True))
+
+    def entries(awb) -> list[bytes]:
+        return [awb.file_bytes(i) for i in range(awb.file_count)]
+
+    def awb_row(name: str, kind: str, orig_bytes: bytes):
+        mod = override(name)
+        orig = entries(cc.awb.Awb.load_bytes(orig_bytes))
+        new = entries(cc.awb.Awb.load_bytes(mod)) if mod else orig
+        rows.append((name, kind, len(orig), originals(orig, new)))
+
+    rows = []
+    for scene, segs in sorted(read_segments(a.segments).items()):
+        name = f"auth_{scene}.awb"
+        mod = override(name)
+        (x, sr), y = pcm(cc.awb.load(str(config.K3_STREAM / name)).file_bytes(0)), None
+        if mod:
+            y = pcm(cc.awb.Awb.load_bytes(mod).file_bytes(0))[0]
+        left = sum(y is None or close(x[int(s * sr) : int(e * sr)], y[int(s * sr) : int(e * sr)]) for s, e in segs)
+        rows.append((name, "cutscene", len(segs), left))
+    for f in sorted(config.K3_STREAM.glob("*rikiya*.awb")):
+        if f.stem not in a.skip and not f.name.startswith("auth_"):
+            awb_row(f.name, "stream", f.read_bytes())
+    gv = cc.cpk.load(str(config.K3_DATA / "gv_files.cpk"))
+    for i, e in enumerate(gv.files):
+        if "rikiya" in e.filename and e.filename[:-4] not in a.skip:
+            awb_row(e.filename, "gv stream", gv.file_bytes(i))
+    cues = parc_read_all(config.K3_DATA / "sound.par", lambda n: "rikiya" in n and n.endswith(".acb"))
+    for name, acb in sorted(cues.items()):
+        t = cc.utf.Utf.load_bytes(acb)
+        if name[:-4] in a.skip or t.find_column("AwbFile") is None or not t.data(0, "AwbFile"):
+            continue  # left to another mod, or no audio of its own
+        mod = override(name)
+        orig = entries(cc.awb.Awb.load_bytes(t.data(0, "AwbFile")))
+        new = entries(cc.awb.Awb.load_bytes(cc.utf.Utf.load_bytes(mod).data(0, "AwbFile"))) if mod else orig
+        rows.append((name, "cue file", len(orig), originals(orig, new)))
+    print(f"{'file':44s} {'kind':9s} {'lines':>6s} {'original':>8s}")
+    for name, kind, n, o in rows:
+        if o:
+            print(f"{name:44s} {kind:9s} {n:6d} {o:8d}")
+    total, left = sum(r[2] for r in rows), sum(r[3] for r in rows)
+    clean = sum(r[3] == 0 for r in rows)
+    print(f"{len(rows)} files, {total} lines, {left} still original ({clean} files clean)")
+    raise SystemExit(1 if left else 0)
+
+
 def vmatch_main(argv=None):
     p = argparse.ArgumentParser(
         description="Voice match: mean cosine of each line's speaker embedding to the reference centroid."

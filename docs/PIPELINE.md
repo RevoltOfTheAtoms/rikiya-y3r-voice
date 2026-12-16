@@ -86,9 +86,10 @@ rv whisper <src> out/4 out/5                 # unvoiced frames no louder than th
 
 ```bash
 rv cut-pack k3_segments_v3.tsv dub/cut3 out/5 mod/stream
-rv talk-pack out/5_talk mod/stream
+rv talk-pack out/5_talk mod/stream                  # stream files, and cue files to mod/sound
 rv cut-mix k3_segments_v3.tsv dub/cut3 out/5 r06_0600_enter_hotel hotel.wav   # listening copy
 rv hiss <src> v4=out/5 ; rv natural <src> v4=out/5 ; rv shout v4=out/5 ; rv vmatch v4=out/5
+rv coverage                                          # Rikiya lines the installed mods leave in the original voice
 ```
 
 HCA streams are re-encoded as v2.0 at the original block size: a 1.5× bitrate stream froze a cutscene in game, and
