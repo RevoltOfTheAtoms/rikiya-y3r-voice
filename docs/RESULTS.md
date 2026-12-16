@@ -20,5 +20,15 @@ Listening decisions came first; the numbers were used to confirm what was heard 
 - The `onset` step capped samples one by one and flattened peaks (117 flat-topped runs across the talk lines).
   Turning the whole line down instead brought it to 21.
 
-The refactor into this package reproduces the v4 build bit-for-bit. Every fix step matches on all 466 lines
-(`tests/test_regression_local.py`). `cut-pack` and `talk-pack` reproduce the installed stream and cue files byte for byte.
+The refactor into this package reproduces the v4 build bit for bit: every fix step matches on all 466 lines
+(`tests/test_regression_local.py`), and `cut-pack` and `talk-pack` reproduce the installed stream and cue files byte
+for byte.
+
+## 1.1.0
+
+`coverage` decodes every Rikiya line the game can load with the mod installed: 131 files, 972 lines (cutscene
+segments, talk streams and their prefetches, short lines held in cue files, minigames, gv voice sets). None plays the
+original voice. 1.0.0 failed this check on every talk line, which started in the K3 actor's voice.
+
+Inside Rikiya's cutscene windows, 19 ranges in 11 scenes held another character's voice and now keep the original
+audio. 5 more places, where two characters talk at the same moment, stay converted.

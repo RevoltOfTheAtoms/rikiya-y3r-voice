@@ -30,7 +30,9 @@
   from `gv_files.cpk` and are written to `gv_files/`, which Shin Ryu Mod Manager binds over the archive.
 - README: links to the two Nexus mods, a terms table, and the training data in "How it works".
 - PIPELINE: training data and model section.
-- AGENTS.md, CLAUDE.md, CONTRIBUTING.md, issue and pull request templates, CODEOWNERS.
+- CONTRIBUTING.md: the rules for everyone, the file layout and a release checklist. AGENTS.md points to it.
+- Issue and pull request templates, CODEOWNERS.
+- RESULTS: the 1.1.0 coverage numbers.
 
 ## [1.0.0] - 2026-12-08
 

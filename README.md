@@ -69,8 +69,9 @@ flowchart LR
    rule fitted on the matched ones: `OG = 0.79 × actor + 4.1 st`, capped at 300 Hz.
 5. **Fix chain.** Five gain-only steps guided by the K3 actor's line (same timing) remove what RVC adds: hiss in gaps,
    filled consonant gaps, high-frequency "tsss", smeared word starts, and smeared whispers.
-6. **Pack.** In cutscenes only his voice changes, only inside his segments. Streams are re-encoded as HCA v2.0 at
-   the original block size; lengths are sample-exact. Each bank's cue file is rebuilt too: it holds the start of
+6. **Pack.** In cutscenes only his segments change, and where another character speaks inside one (a short reply
+   with no subtitle), that part keeps the original audio. Streams are re-encoded as HCA v2.0 at the original block
+   size; lengths are sample-exact. Each bank's cue file is rebuilt too: it holds the start of
    every streamed line and the short lines, and the game plays those first.
 7. **Check.** `coverage` decodes everything the game can load with the mods applied and lists any Rikiya line still
    in the original voice.
