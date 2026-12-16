@@ -57,10 +57,12 @@ def crossfade(orig: np.ndarray, new: np.ndarray, sr: int) -> np.ndarray:
     return orig * (1 - w) + new * w
 
 
-def splice(center: np.ndarray, sr: int, spans, conv_dir: Path, scene: str, allow_missing: bool) -> np.ndarray:
+def splice(center: np.ndarray, sr: int, spans, conv_dir: Path, scene: str, allow_missing: bool, skip=()) -> np.ndarray:
     """Center channel with each converted segment level-matched to the original and crossfaded in."""
     c = center.copy()
     for i, (a, b) in enumerate(spans):
+        if i in skip:
+            continue
         s = span(a, b, sr)
         seg = c[s].copy()
         f = conv_dir / f"{scene}__{i:03d}_output.wav"
@@ -80,6 +82,44 @@ def splice(center: np.ndarray, sr: int, spans, conv_dir: Path, scene: str, allow
             y *= PEAK / peak
             mixed = crossfade(seg, y, sr)
         c[s] = mixed
+    return c
+
+
+def lr_stems(work: Path, scene: str, i: int) -> tuple[Path, Path] | None:
+    """Separated voice and rest of the front L/R for a segment where Rikiya is not on the center channel."""
+    v, r = (work / "lr" / f"{scene}__{i:03d}_{k}.wav" for k in ("vocals", "inst"))
+    return (v, r) if v.exists() and r.exists() else None
+
+
+def splice_lr(x: np.ndarray, sr: int, spans, work: Path, conv_dir: Path, scene: str) -> list[int]:
+    """In segments with L/R stems, replace the front L/R with the rest of the mix plus the converted line, at the
+    original voice's level in each channel. Returns the segments done."""
+    done = []
+    for i, (a, b) in enumerate(spans):
+        stems = lr_stems(work, scene, i)
+        if stems is None:
+            continue
+        s = span(a, b, sr)
+        (voc, vsr), (rest, rsr) = sf.read(stems[0]), sf.read(stems[1])
+        if vsr != sr or rsr != sr or len(voc) != s.stop - s.start:
+            raise ValueError(f"{scene}__{i:03d}: L/R stems must be {sr} Hz and cover the segment window")
+        y, ys = load_mono(conv_dir / f"{scene}__{i:03d}_output.wav")
+        y = fit_length(resample(y, ys, sr), len(voc))
+        for ch in (0, 1):
+            line = y * rms(voc[:, ch]) / rms(y)
+            line /= max(1, np.abs(rest[:, ch] + line).max() / PEAK)  # headroom: scale only the line
+            x[s, ch] = crossfade(x[s, ch], rest[:, ch] + line, sr)
+        done.append(i)
+    return done
+
+
+def keep_original(new: np.ndarray, orig: np.ndarray, sr: int, keeps) -> np.ndarray:
+    """new with the original audio back in each (a, b) range: another voice inside one of Rikiya's segments, such as
+    an unsubtitled reply. Crossfaded like a segment."""
+    c = new.copy()
+    for a, b in keeps:
+        s = span(a, b, sr)
+        c[s] = crossfade(c[s], orig[s], sr)
     return c
 
 
@@ -104,14 +144,19 @@ def pack_main(argv=None):
     p.add_argument("conv_dir", type=Path)
     p.add_argument("out_dir", type=Path)
     p.add_argument("--allow-missing", action="store_true")
+    p.add_argument("--keep", help="TSV of scene, start, end: ranges inside segments that keep the original audio")
     a = p.parse_args(argv)
     import cricodecs as cc
 
+    keeps = read_segments(a.keep) if a.keep else {}
     a.out_dir.mkdir(parents=True, exist_ok=True)
     for sc, spans in read_segments(a.segments).items():
-        x, sr = load_scene(a.work, sc)
-        x = x.copy()
-        x[:, CENTER] = splice(x[:, CENTER], sr, spans, a.conv_dir, sc, a.allow_missing)
+        x0, sr = load_scene(a.work, sc)
+        x = x0.copy()
+        lr = splice_lr(x, sr, spans, a.work, a.conv_dir, sc)
+        x[:, CENTER] = splice(x[:, CENTER], sr, spans, a.conv_dir, sc, a.allow_missing, skip=lr)
+        for ch in (0, 1, CENTER):
+            x[:, ch] = keep_original(x[:, ch], x0[:, ch], sr, keeps.get(sc, []))
         x = np.r_[x[HCA_DELAY:], np.zeros((HCA_DELAY, x.shape[1]))]
         b = io.BytesIO()
         sf.write(b, x, sr, format="WAV", subtype="PCM_16")

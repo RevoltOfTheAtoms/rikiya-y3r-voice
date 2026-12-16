@@ -38,6 +38,15 @@ def test_sllz_v2_roundtrip():
     assert sllz(sllz_v2(data)) == data
 
 
+def test_sllz_v2_raw_chunk():
+    data = b"\xe4\x72 incompressible"
+    chunk = ((len(data) + 5) | 0x800000).to_bytes(3, "big") + (len(data) - 1).to_bytes(2, "big") + data
+    blob = (
+        b"SLLZ" + bytes([0, 2]) + bytes(2) + struct.pack("<I", len(data)) + struct.pack("<I", 16 + len(chunk)) + chunk
+    )
+    assert sllz(blob) == data
+
+
 def test_sllz_v1_literals_and_copy():
     # flags 0b0001_0000: three literals 'abc', then a copy of distance 3, length 3 -> 'abcabc'
     copy = ((3 - 1) << 4) | (3 - 3)
@@ -79,6 +88,30 @@ def test_splice_changes_only_the_segment_and_keeps_headroom(tmp_path):
     assert not np.allclose(out[s], center[s])
 
 
+def test_splice_lr_swaps_the_voice_and_keeps_the_rest(tmp_path):
+    spans = [(0.5, 1.0)]
+    s = cutscene.span(*spans[0], SR)
+    n = s.stop - s.start
+    rest, voice = (
+        np.c_[tone(100, n / SR, 0.1), tone(150, n / SR, 0.1)],
+        np.c_[tone(300, n / SR, 0.2), tone(300, n / SR, 0.1)],
+    )
+    x = np.zeros((2 * SR, 6))
+    x[s, :2] = rest + voice
+    (tmp_path / "lr").mkdir()
+    sf.write(tmp_path / "lr" / "sc__000_vocals.wav", voice, SR, subtype="FLOAT")
+    sf.write(tmp_path / "lr" / "sc__000_inst.wav", rest, SR, subtype="FLOAT")
+    sf.write(tmp_path / "sc__000_output.wav", tone(400, n / SR, 0.5), SR, subtype="FLOAT")
+    orig = x.copy()
+    assert cutscene.splice_lr(x, SR, spans, tmp_path, tmp_path, "sc") == [0]
+    np.testing.assert_array_equal(x[: s.start], orig[: s.start])
+    np.testing.assert_array_equal(x[:, 2:], orig[:, 2:])
+    f = int(cutscene.PAD * SR)
+    mid = slice(s.start + f, s.stop - f)
+    line = x[mid, :2] - orig[mid, :2] + voice[f : n - f]  # what replaced the original voice
+    np.testing.assert_allclose(np.sqrt(np.mean(line**2, 0)), np.sqrt(np.mean(voice**2, 0)), rtol=0.05)
+
+
 def test_splice_missing_file_is_an_error(tmp_path):
     with pytest.raises(SystemExit):
         cutscene.splice(np.zeros(SR), SR, [(0.1, 0.2)], tmp_path, "sc", allow_missing=False)
@@ -94,3 +127,11 @@ def test_fit_line_matches_length_level_and_encoder_delay():
     assert np.all(out[-HCA_DELAY:] == 0)
     np.testing.assert_allclose(np.sqrt(np.mean(out[:-HCA_DELAY] ** 2)), np.sqrt(np.mean(orig**2)), rtol=0.02)
     assert np.abs(out).max() <= 0.98
+
+
+def test_keep_original_restores_only_the_range():
+    orig, new = np.full(SR, 0.1), np.full(SR, 0.5)
+    out = cutscene.keep_original(new, orig, SR, [(0.4, 0.6)])
+    pad = int(cutscene.PAD * SR)
+    assert np.allclose(out[int(0.4 * SR) : int(0.6 * SR)], 0.1)  # inside: original
+    assert np.allclose(out[: int(0.4 * SR) - pad], 0.5) and np.allclose(out[int(0.6 * SR) + pad :], 0.5)

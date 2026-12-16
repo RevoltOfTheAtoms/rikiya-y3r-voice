@@ -28,14 +28,23 @@ def parc_entries(path: str | Path) -> list[tuple[str, int, int, int, int]]:
     return out
 
 
-def parc_read(path: str | Path, name: str) -> bytes:
-    for n, flag, _, csz, off in parc_entries(path):
-        if n == name:
-            with open(path, "rb") as f:
+def parc_read_all(path: str | Path, keep) -> dict[str, bytes]:
+    """Decompressed bytes of every file whose name passes keep(name)."""
+    out = {}
+    with open(path, "rb") as f:
+        for n, flag, _, csz, off in parc_entries(path):
+            if keep(n):
                 f.seek(off)
                 b = f.read(csz)
-            return sllz(b) if flag & 0x80000000 else b
-    raise KeyError(f"{name} not in {path}")
+                out[n] = sllz(b) if flag & 0x80000000 else b
+    return out
+
+
+def parc_read(path: str | Path, name: str) -> bytes:
+    found = parc_read_all(path, lambda n: n == name)
+    if not found:
+        raise KeyError(f"{name} not in {path}")
+    return found[name]
 
 
 def sllz(b: bytes) -> bytes:
@@ -45,10 +54,11 @@ def sllz(b: bytes) -> bytes:
     size = struct.unpack_from("<I" if b[4] == 0 else ">I", b, 8)[0]
     out = bytearray()
     p = 16
-    if b[5] == 2:  # chunks: [3 B BE chunk size][2 B BE size - 1][zlib]
+    if b[5] == 2:  # chunks: [3 B BE chunk size, top bit = stored raw][2 B BE size - 1][zlib or raw]
         while p < len(b):
             csz = int.from_bytes(b[p : p + 3], "big")
-            d = zlib.decompress(b[p + 5 : p + csz])
+            raw, csz = csz & 0x800000, csz & 0x7FFFFF
+            d = b[p + 5 : p + csz] if raw else zlib.decompress(b[p + 5 : p + csz])
             if len(d) != int.from_bytes(b[p + 3 : p + 5], "big") + 1:
                 raise ValueError("SLLZ v2 chunk size mismatch")
             out += d
@@ -86,6 +96,10 @@ def hca_block_size(hca: bytes) -> int:
     if p < 0:
         raise ValueError("HCA header has no comp chunk")
     return int.from_bytes(hca[p + 4 : p + 6], "big")
+
+
+def hca_header_size(hca: bytes) -> int:
+    return int.from_bytes(hca[6:8], "big")
 
 
 def hca_config_like(orig_hca: bytes, sr: int, channels: int):

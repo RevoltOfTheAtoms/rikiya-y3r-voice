@@ -29,6 +29,7 @@ COMMANDS = {
     "natural": ("checks", "natural_main", "check: naturalness measures"),
     "shout": ("checks", "shout_main", "check: metallic ring on shouts"),
     "vmatch": ("checks", "vmatch_main", "check: voice match to the reference"),
+    "coverage": ("checks", "coverage_main", "check: Rikiya audio the game still plays in the original voice"),
     "spec": ("spec", "main", "spectrogram sheet of one line"),
 }
 

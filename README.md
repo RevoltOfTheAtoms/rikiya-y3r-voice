@@ -4,13 +4,14 @@
 
 Pipeline that re-voices Rikiya Shimabukuro in **Yakuza Kiwami 3** with his voice from **Yakuza 3 Remastered**.
 An RVC model converts the K3 actor's lines; the K3 timing, lip sync, music and other voices stay untouched.
-The output is a set of drop-in `.awb` files for an SRMM mod.
+The output is a set of drop-in files for an SRMM mod: every Rikiya line outside battle (cutscenes, talk scenes,
+minigames and the gv voice sets), checked by `coverage` so none is left in the original voice.
 
 ## Just want the mod?
 
 The finished mods are on Nexus Mods:
 
-- **[Rikiya Y3R Cutscene Voice](https://www.nexusmods.com/yakuzakiwami3/mods/410)**: this pipeline's output, his cutscene and talk lines.
+- **[Rikiya Y3R Cutscene Voice](https://www.nexusmods.com/yakuzakiwami3/mods/410)**: this pipeline's output, every line outside battle.
 - **[Rikiya Y3R Battle Voice](https://www.nexusmods.com/yakuzakiwami3/mods/411)**: his real Y3R battle grunts and reactions. Separate and optional.
 
 Install either with [SRMM](https://github.com/SRMM-Studio/ShinRyuModManager). This repository is for building the
@@ -26,6 +27,7 @@ of both games, and you train the model yourself (`tools/train_rvc2.sh`).
 | OG | Rikiya's original voice actor, as heard in Y3R |
 | RVC | Retrieval-based Voice Conversion: turns one voice into another, keeping words and timing |
 | AWB / HCA | the games' audio bank and stream formats |
+| ACB (cue file) | a bank's playback table. It also holds audio: the first ~1.4 s of each streamed line (the prefetch) and whole short lines |
 | SRMM | Shin Ryu Mod Manager, the mod loader for these games |
 
 ## How it works
@@ -34,7 +36,7 @@ of both games, and you train the model yourself (`tools/train_rvc2.sh`).
 flowchart LR
     subgraph K3[Yakuza Kiwami 3]
         S[subtitles<br/>speaker ids] --> G[segments<br/>align + cut]
-        T[talk banks] --> TE[talk-export]
+        T[talk, minigame<br/>and gv banks] --> TE[talk-export]
     end
     subgraph Y3R[Yakuza 3 Remastered]
         C[centers] --> TR[transcribe]
@@ -50,7 +52,8 @@ flowchart LR
     G --> CV
     TE --> TG[talk pitch rule] --> CV
     CV --> F[fix chain<br/>dehiss, crisp, hfguide,<br/>onset, whisper]
-    F --> P[cut-pack / talk-pack<br/>HCA v2.0, original block size]
+    F --> P[cut-pack / talk-pack<br/>streams + cue files]
+    P --> CK[coverage<br/>no original voice left]
 ```
 
 1. **Train on his Y3R lines.** The RVC2 model learns Rikiya's voice from Yakuza 3 Remastered only: 164 clips,
@@ -59,14 +62,19 @@ flowchart LR
    banks (battle, reactions, minigames). Trained with Applio at 40 kHz (RMVPE pitch, contentvec features) for
    300 epochs.
 2. **Find his lines.** K3's own subtitle tables say who speaks when (speaker 148 = Rikiya). Subtitles are aligned to
-   the audio, then each Rikiya span is cut from the scene's center channel.
+   the audio, then each Rikiya span is cut from the scene's center channel (two lines, where he is on the front L/R,
+   are vocal-separated from L/R instead). Talk scenes, minigames and the gv voice sets have banks of their own.
 3. **Find the same line in Y3R.** Subtitle text is matched against a Japanese transcript of the Y3R scenes.
 4. **Pitch.** Matched lines are converted to OG Rikiya's exact median pitch for that line. Lines with no match use a
    rule fitted on the matched ones: `OG = 0.79 × actor + 4.1 st`, capped at 300 Hz.
 5. **Fix chain.** Five gain-only steps guided by the K3 actor's line (same timing) remove what RVC adds: hiss in gaps,
    filled consonant gaps, high-frequency "tsss", smeared word starts, and smeared whispers.
-6. **Pack.** Only the center channel changes, only inside his segments. Streams are re-encoded as HCA v2.0 at the
-   original block size; lengths are sample-exact.
+6. **Pack.** In cutscenes only his segments change, and where another character speaks inside one (a short reply
+   with no subtitle), that part keeps the original audio. Streams are re-encoded as HCA v2.0 at the original block
+   size; lengths are sample-exact. Each bank's cue file is rebuilt too: it holds the start of
+   every streamed line and the short lines, and the game plays those first.
+7. **Check.** `coverage` decodes everything the game can load with the mods applied and lists any Rikiya line still
+   in the original voice.
 
 Details: [docs/PIPELINE.md](docs/PIPELINE.md). Measured results: [docs/RESULTS.md](docs/RESULTS.md).
 Code audit: [docs/AUDIT.md](docs/AUDIT.md).
