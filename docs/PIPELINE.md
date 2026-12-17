@@ -155,10 +155,22 @@ SHA-256 of the files, to check a copy or a download:
 | `f0G40k.pth` | `3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb` |
 | `f0D40k.pth` | `6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09` |
 
+The tables the 1.1.0 build was made from are in `docs/build/`. Use them instead of regenerating, so the build
+matches 1.1.0:
+
+| File | What | Made by |
+|---|---|---|
+| `k3_segments_v3.tsv` | Rikiya's 181 cutscene line spans: scene, start, end (s) | `rv segments` (step 1) |
+| `og_map.tsv` | the target pitch (Hz) for the 79 cutscene lines matched to a Y3R line | `rv og-guard` (step 2) |
+| `k3_keep.tsv` | 19 ranges inside Rikiya's segments that keep the original audio: scene, start, end (s) | by hand, from the checks and listening (step 5) |
+
+`og_map.tsv` names each line by its `dub/cut3/seg/` path, which `rv cut-export` recreates.
+
 On a new machine:
 
 1. Clone this repo and Applio at the commit above, apply the patch, and install both Pythons with the versions above.
 2. Restore the private backup: the model and index into `applio/logs/rikiya_y3v2/`. Check the hashes. Rebuild the
    datasets with `rv dataset` (step 0), or restore them from the backup.
-3. Run steps 1 to 5. With the backed-up model the build matches 1.1.0. Without it, retrain with
+3. Copy the three tables from `docs/build/` into the working folder, then run steps 1 to 5 (skip `rv segments`
+   and step 2's matching, which made them). With the backed-up model the build matches 1.1.0. Without it, retrain with
    `tools/train_rvc2.sh` and compare with `rv vmatch` before replacing anything.

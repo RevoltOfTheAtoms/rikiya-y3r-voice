@@ -7,6 +7,7 @@
   SHA-256. The manifests record each clip's scene and sample range or sound bank and subsong, plus the by-ear keep
   and reject lists.
 - docs/PIPELINE.md: versions, hashes and steps to reproduce the build on another machine.
+- `docs/build/`: the segment spans, pitch targets and keep ranges the 1.1.0 build used.
 
 ## [1.1.0] - 2026-12-16
 
