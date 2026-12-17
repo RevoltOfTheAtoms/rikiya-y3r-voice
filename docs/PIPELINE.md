@@ -20,8 +20,27 @@ DATASET=dataset_v2 MODEL=rikiya_y3v2 tools/train_rvc2.sh
 ```
 
 `tools/train_rvc2.sh` runs Applio's preprocess, feature extraction and training: 40 kHz, RMVPE pitch, contentvec
-features, 300 epochs, batch 8, pretrained base. Picking the clips is partly manual (listening review), so it is not
-a package command.
+features, 300 epochs, batch 8, pretrained base.
+
+Picking the clips was partly by ear, so the result is recorded in `docs/dataset/` instead of a picking command:
+
+| File | What |
+|---|---|
+| `dataset_v2.tsv`, `dataset_v3.tsv` | every clip: scene and sample range in `y3_iso`, or sound bank and subsong; rate; SHA-256 |
+| `y3_iso.tsv` | SHA-256 of each scene's center channel (`y3_centers`) and its separated vocals (`y3_iso`) |
+| `candidates.tsv` | the 950 scored candidate chunks (number, scene, start, end in seconds, scores) |
+| `keep_by_ear.txt`, `reject_by_ear.txt` | candidate numbers kept or rejected by listening |
+
+```bash
+# the 20 scenes in y3_iso.tsv: center channels, then vocals (audio-separator's default BS-Roformer model, 44.1 kHz)
+audio-separator y3_iso_in/*.wav --output_dir y3_iso --single_stem Vocals --output_format WAV --model_file_dir sep_models
+rv dataset docs/dataset/dataset_v2.tsv dataset_v2    # sound banks are read from y3r_source/snda2 (--banks)
+rv dataset docs/dataset/dataset_v3.tsv dataset_v3
+```
+
+`y3_iso_in` holds copies of those scenes' `y3_centers` files. `rv dataset` checks every clip against its SHA-256 and
+lists the ones that differ; if they do, compare `y3_iso` with `y3_iso.tsv` to see whether the separation step
+changed.
 
 `dataset_v3` is a second set (137 clips, 4 min 51 s, most short game-bank clips removed). It is not used for
 training: it is the reference for what Rikiya sounds like in `og-levels` and the voice-match check
@@ -105,3 +124,41 @@ rv coverage                                          # Rikiya lines the installe
 HCA streams are re-encoded as v2.0 at the original block size: a 1.5× bitrate stream froze a cutscene in game, and
 cricodecs 1.2.0's v3.0 encoder outputs broken audio. The encoder adds 128 samples of delay; the input is pre-shifted
 so the result is sample-exact.
+
+## Reproduce on another machine
+
+Training is not bit-exact: Applio seeds with 1234, but GPU kernels and data loading vary between runs. A retrained
+model sounds close to the approved one, not identical, so keep a private copy of the trained model. Never commit it.
+The two datasets can be rebuilt from the game with `rv dataset` (step 0); a private copy saves the separation step.
+
+Versions the approved 1.1.0 build was made with:
+
+| Part | Version |
+|---|---|
+| GPU | NVIDIA RTX 5060 Ti, CUDA 12.8 |
+| Applio | commit `264342672625f4fe4249e2f4d1c5c3a613a932a5` (4 Dec 2026), plus `patches/applio-rikiya-f0.patch` |
+| Applio's Python | 3.12.16 (environments made with uv 0.13.13): torch and torchaudio 2.11.0+cu128, numpy 2.4.6, librosa 0.11.0, faiss-cpu 1.14.3, soundfile 0.14.0 |
+| Separation and packing Python | 3.12.16: audio-separator 0.49.1, onnxruntime-gpu 1.32.0, cricodecs 1.2.0 |
+| Vocal separation model | `model_bs_roformer_ep_317_sdr_12.9755.ckpt` (downloaded by audio-separator) |
+| Transcription model | `openai/whisper-small` (downloaded from Hugging Face on first use) |
+| Pretrained base | Applio's `hifi-gan/f0G40k.pth` and `f0D40k.pth` |
+
+Training settings are in `tools/train_rvc2.sh` (40 kHz, RMVPE, contentvec, 300 epochs, batch 8, 8 CPU cores). The
+resulting `config.json` has seed 1234, learning rate 0.0001, segment size 12800.
+
+SHA-256 of the files, to check a copy or a download:
+
+| File | SHA-256 |
+|---|---|
+| `rikiya_y3v2_300e_8400s.pth` | `b852c23f68c23eb09852d0690e276defae4add2090a9aa31b6c05c0302e94b5b` |
+| `rikiya_y3v2.index` | `6e6e5ba09871f2f69caedaff0ccfd3ca33a174297c1998cb1b1085d68f2da245` |
+| `f0G40k.pth` | `3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb` |
+| `f0D40k.pth` | `6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09` |
+
+On a new machine:
+
+1. Clone this repo and Applio at the commit above, apply the patch, and install both Pythons with the versions above.
+2. Restore the private backup: the model and index into `applio/logs/rikiya_y3v2/`. Check the hashes. Rebuild the
+   datasets with `rv dataset` (step 0), or restore them from the backup.
+3. Run steps 1 to 5. With the backed-up model the build matches 1.1.0. Without it, retrain with
+   `tools/train_rvc2.sh` and compare with `rv vmatch` before replacing anything.

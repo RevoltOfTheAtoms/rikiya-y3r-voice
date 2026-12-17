@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- `rv dataset` rebuilds `dataset_v2` and `dataset_v3` from the manifests in `docs/dataset/` and checks every clip's
+  SHA-256. The manifests record each clip's scene and sample range or sound bank and subsong, plus the by-ear keep
+  and reject lists.
+- docs/PIPELINE.md: versions, hashes and steps to reproduce the build on another machine.
+
 ## [1.1.0] - 2026-12-16
 
 ### Fixed
