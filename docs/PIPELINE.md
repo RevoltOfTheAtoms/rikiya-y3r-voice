@@ -105,3 +105,41 @@ rv coverage                                          # Rikiya lines the installe
 HCA streams are re-encoded as v2.0 at the original block size: a 1.5× bitrate stream froze a cutscene in game, and
 cricodecs 1.2.0's v3.0 encoder outputs broken audio. The encoder adds 128 samples of delay; the input is pre-shifted
 so the result is sample-exact.
+
+## Reproduce on another machine
+
+Training is not bit-exact: Applio seeds with 1234, but GPU kernels and data loading vary between runs. A retrained
+model sounds close to the approved one, not identical, so keep a private copy of the trained model and of the two
+datasets (they are partly hand-picked by ear and cannot be regenerated exactly). Never commit them.
+
+Versions the approved 1.1.0 build was made with:
+
+| Part | Version |
+|---|---|
+| GPU | NVIDIA RTX 5060 Ti, CUDA 12.8 |
+| Applio | commit `264342672625f4fe4249e2f4d1c5c3a613a932a5` (4 Dec 2026), plus `patches/applio-rikiya-f0.patch` |
+| Applio's Python | 3.12.16 (environments made with uv 0.13.13): torch and torchaudio 2.11.0+cu128, numpy 2.4.6, librosa 0.11.0, faiss-cpu 1.14.3, soundfile 0.14.0 |
+| Separation and packing Python | 3.12.16: audio-separator 0.49.1, onnxruntime-gpu 1.32.0, cricodecs 1.2.0 |
+| Vocal separation model | `model_bs_roformer_ep_317_sdr_12.9755.ckpt` (downloaded by audio-separator) |
+| Transcription model | `openai/whisper-small` (downloaded from Hugging Face on first use) |
+| Pretrained base | Applio's `hifi-gan/f0G40k.pth` and `f0D40k.pth` |
+
+Training settings are in `tools/train_rvc2.sh` (40 kHz, RMVPE, contentvec, 300 epochs, batch 8, 8 CPU cores). The
+resulting `config.json` has seed 1234, learning rate 0.0001, segment size 12800.
+
+SHA-256 of the files, to check a copy or a download:
+
+| File | SHA-256 |
+|---|---|
+| `rikiya_y3v2_300e_8400s.pth` | `b852c23f68c23eb09852d0690e276defae4add2090a9aa31b6c05c0302e94b5b` |
+| `rikiya_y3v2.index` | `6e6e5ba09871f2f69caedaff0ccfd3ca33a174297c1998cb1b1085d68f2da245` |
+| `f0G40k.pth` | `3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb` |
+| `f0D40k.pth` | `6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09` |
+
+On a new machine:
+
+1. Clone this repo and Applio at the commit above, apply the patch, and install both Pythons with the versions above.
+2. Restore the private backup: the model and index into `applio/logs/rikiya_y3v2/`, `dataset_v2/` and `dataset_v3/`
+   into the working folder. Check the hashes.
+3. Run steps 1 to 5. With the backed-up model the build matches 1.1.0. Without it, retrain with
+   `tools/train_rvc2.sh` and compare with `rv vmatch` before replacing anything.
