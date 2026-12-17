@@ -5,6 +5,7 @@ import sys
 
 # command: (module, function, one-line summary), in pipeline order
 COMMANDS = {
+    "dataset": ("dataset", "main", "rebuild the training or reference set from its manifest"),
     "subs": ("subtitles", "main", "read K3's cutscene subtitles (speaker ids) from the game data"),
     "segments": ("segments", "main", "align subtitles to the audio and cut Rikiya's spans"),
     "centers": ("centers", "main", "decode cutscenes to center-channel mono WAV"),

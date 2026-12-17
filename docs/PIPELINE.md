@@ -20,8 +20,27 @@ DATASET=dataset_v2 MODEL=rikiya_y3v2 tools/train_rvc2.sh
 ```
 
 `tools/train_rvc2.sh` runs Applio's preprocess, feature extraction and training: 40 kHz, RMVPE pitch, contentvec
-features, 300 epochs, batch 8, pretrained base. Picking the clips is partly manual (listening review), so it is not
-a package command.
+features, 300 epochs, batch 8, pretrained base.
+
+Picking the clips was partly by ear, so the result is recorded in `docs/dataset/` instead of a picking command:
+
+| File | What |
+|---|---|
+| `dataset_v2.tsv`, `dataset_v3.tsv` | every clip: scene and sample range in `y3_iso`, or sound bank and subsong; rate; SHA-256 |
+| `y3_iso.tsv` | SHA-256 of each scene's center channel (`y3_centers`) and its separated vocals (`y3_iso`) |
+| `candidates.tsv` | the 950 scored candidate chunks (number, scene, start, end in seconds, scores) |
+| `keep_by_ear.txt`, `reject_by_ear.txt` | candidate numbers kept or rejected by listening |
+
+```bash
+# the 20 scenes in y3_iso.tsv: center channels, then vocals (audio-separator's default BS-Roformer model, 44.1 kHz)
+audio-separator y3_iso_in/*.wav --output_dir y3_iso --single_stem Vocals --output_format WAV --model_file_dir sep_models
+rv dataset docs/dataset/dataset_v2.tsv dataset_v2    # sound banks are read from y3r_source/snda2 (--banks)
+rv dataset docs/dataset/dataset_v3.tsv dataset_v3
+```
+
+`y3_iso_in` holds copies of those scenes' `y3_centers` files. `rv dataset` checks every clip against its SHA-256 and
+lists the ones that differ; if they do, compare `y3_iso` with `y3_iso.tsv` to see whether the separation step
+changed.
 
 `dataset_v3` is a second set (137 clips, 4 min 51 s, most short game-bank clips removed). It is not used for
 training: it is the reference for what Rikiya sounds like in `og-levels` and the voice-match check
@@ -109,8 +128,8 @@ so the result is sample-exact.
 ## Reproduce on another machine
 
 Training is not bit-exact: Applio seeds with 1234, but GPU kernels and data loading vary between runs. A retrained
-model sounds close to the approved one, not identical, so keep a private copy of the trained model and of the two
-datasets (they are partly hand-picked by ear and cannot be regenerated exactly). Never commit them.
+model sounds close to the approved one, not identical, so keep a private copy of the trained model. Never commit it.
+The two datasets can be rebuilt from the game with `rv dataset` (step 0); a private copy saves the separation step.
 
 Versions the approved 1.1.0 build was made with:
 
@@ -139,7 +158,7 @@ SHA-256 of the files, to check a copy or a download:
 On a new machine:
 
 1. Clone this repo and Applio at the commit above, apply the patch, and install both Pythons with the versions above.
-2. Restore the private backup: the model and index into `applio/logs/rikiya_y3v2/`, `dataset_v2/` and `dataset_v3/`
-   into the working folder. Check the hashes.
+2. Restore the private backup: the model and index into `applio/logs/rikiya_y3v2/`. Check the hashes. Rebuild the
+   datasets with `rv dataset` (step 0), or restore them from the backup.
 3. Run steps 1 to 5. With the backed-up model the build matches 1.1.0. Without it, retrain with
    `tools/train_rvc2.sh` and compare with `rv vmatch` before replacing anything.

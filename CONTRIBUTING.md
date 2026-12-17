@@ -38,6 +38,7 @@ Bug reports and pull requests are welcome. These rules apply to everyone, people
 | `rikiya_voice/formats.py` | game formats: PARC, SLLZ, HCA helpers |
 | `rikiya_voice/checks.py` | measurements and `coverage` |
 | `tests/` | unit tests; `test_regression_local.py` is the bit-exact check against the approved build |
+| `rikiya_voice/dataset.py`, `docs/dataset/` | the training and reference sets: manifests and `rv dataset` |
 | `tools/train_rvc2.sh` | Applio training of the model |
 | `patches/applio-rikiya-f0.patch` | adds `RIKIYA_F0_TARGET` (exact median pitch) to Applio |
 
